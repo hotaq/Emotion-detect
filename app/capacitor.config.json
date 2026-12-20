@@ -1,0 +1,10 @@
+{
+  "appId": "app.henjai",
+  "appName": "เห็นใจ",
+  "webDir": "www",
+  "server": {
+    "url": "https://henjai.vercel.app",
+    "cleartext": false,
+    "androidScheme": "https"
+  }
+}
