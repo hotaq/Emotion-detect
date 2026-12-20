@@ -277,7 +277,10 @@ hit.onclick = async () => {
 };
 
 // ปุ่มทดสอบเสียงอย่างเดียว แยกจากกล้องและ Gemini
-addEventListener("keydown", e => { if (e.key === "s") { unlockSpeech(); speak("ทดสอบเสียงภาษาไทย"); } });
+addEventListener("keydown", e => {                         // ทางลัดทดสอบเสียง: ไม่ทำงานตอนพิมพ์ในช่องกรอก หรือมีปุ่ม modifier
+  const t = e.target, typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+  if (e.key === "s" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && kdlg.hidden) { unlockSpeech(); speak("ทดสอบเสียงภาษาไทย"); }
+});
 paint(false, "แตะหน้าจอเพื่อเริ่ม");
 setTimeout(() => { if (!on && kdlg.hidden) hint.textContent = voiceStatus(); }, 800);
 if (!getKey()) openKeyForm();                  // เปิดครั้งแรกยังไม่มี key -> ขึ้นฟอร์มทันที
