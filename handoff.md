@@ -1,6 +1,6 @@
 # Handoff — Emotion & Context-Aware AI Vision Assistant (POC v0)
 
-Team Rushhour, CEDT Chula. Concept doc: `/Users/chinnaphat/Downloads/CONCEPT IDEA.docx.pdf` (11 pages).
+Team Rushhour, CEDT Chula. Concept doc: `CONCEPT IDEA.docx.pdf` (11 pages, ไฟล์แยก ไม่ได้อยู่ใน repo).
 
 ## 1. What this is
 AI narrator for severely blind users (level 3–5). Not just "what is in the image" but "what does it feel like": face emotion + body language + place context → one warm Thai sentence → spoken audio.
@@ -27,7 +27,7 @@ Key symbols in `app.py`: `SYSTEM_PROMPT`, `analyze_with_gemini()`, `yolo_overlay
 
 ## 3. Run
 ```bash
-cd /Users/chinnaphat/Desktop/cedt/pigan/poc
+cd poc
 /opt/anaconda3/bin/python -m pip install -r requirements.txt
 cp .env.example .env  # put GEMINI_API_KEY, or paste in sidebar
 /opt/anaconda3/bin/python -m streamlit run app.py
