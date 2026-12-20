@@ -200,7 +200,7 @@ async function loop(){
 function paint(speaking, hintText){
   wave.style.display = speaking ? "flex" : "none";
   label.style.display = speaking ? "none" : "block";
-  label.textContent = on ? "แตะเพื่อหยุด" : "กดเพื่อทำงาน";
+  label.textContent = on ? "แตะเพื่อหยุด" : "แตะเพื่อเริ่ม";
   if (hintText !== undefined) hint.textContent = hintText;
 }
 
@@ -226,7 +226,7 @@ function closeKeyForm(){
 function badKey(){
   on = false; stop(); narr.textContent = "";
   paint(false, "API key ใช้ไม่ได้");
-  openKeyForm("API key ใช้ไม่ได้");
+  openKeyForm("API key ใช้ไม่ได้ ตรวจว่าวางครบ แล้วกดบันทึกใหม่");
   setTimeout(() => speak("API key ใช้ไม่ได้"), 100);    // stop() เพิ่ง cancel() ไป ต้องรอก่อนค่อยพูด
 }
 kform.onsubmit = e => {
