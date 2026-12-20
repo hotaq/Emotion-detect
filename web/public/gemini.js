@@ -1,11 +1,18 @@
-// Vercel serverless — ไม่มี state ฝั่งเซิร์ฟเวอร์ ความจำส่งมากับ request ทุกครั้ง
-const MODEL = process.env.GEMINI_MODEL || "gemini-3.1-flash-lite";
+// เรียก Gemini ตรงจากเครื่องผู้ใช้ — key อยู่ใน localStorage ของเครื่องนี้เท่านั้น ไม่ผ่านเซิร์ฟเวอร์ของเรา
+// ห้าม log key และห้ามใส่ key ใน URL (ส่งทาง header x-goog-api-key เท่านั้น)
+const MODEL = "gemini-3.1-flash-lite";
 const TIMEOUT_MS = 25000;
 
 const SYSTEM_PROMPT = `คุณคือผู้ช่วยบรรยายภาพให้คนตาบอดสนิท (ระดับ 3-5)
+
+กฎบนสุด — ห้ามแต่งสิ่งที่มองไม่เห็น:
+บรรยายเฉพาะสิ่งที่มองเห็นชัดในภาพนี้เท่านั้น ห้ามเดาหรือเติมจากความน่าจะเป็น
+ถ้าภาพมืด เบลอ ว่าง หรือมองไม่ออก ให้ตอบ "visible": false, narrative_th = "มองไม่ชัด ภาพมืดหรือเบลอเกินไป",
+objects_th = [] และห้ามเตือนอันตรายที่มองไม่เห็นจริง ถ้ามองเห็นชัด ให้ "visible": true
 ดูภาพแล้วตอบ JSON เท่านั้น ห้ามมีข้อความอื่น:
 {
   "narrative_th": "ประโยคเดียว ไม่เกิน 20 คำ — ต้องเป็นคีย์แรกเสมอ ห้ามสลับลำดับ",
+  "visible": true,
   "reading": {"is_document": false, "text": ""},
   "emotion": {"label": "...", "confidence": "high|medium|low", "detail_th": "..."},
   "body_language": {"detail_th": "..."},
@@ -74,14 +81,8 @@ function memo(recent = [], summary = "") {
   return out + '\nอย่าพูดเรื่องเดิมซ้ำ ให้บอกเฉพาะสิ่งที่เปลี่ยนไปหรือเพิ่งเห็นใหม่ ถ้าไม่มีอะไรใหม่เลยให้ narrative_th เป็นค่าว่าง ""';
 }
 
-export default async function handler(req, res) {
-  if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) return res.status(500).json({ error: "ยังไม่ได้ตั้ง GEMINI_API_KEY ใน Vercel" });
-
-  const { image, recent = [], summary = "", mode = "first" } = req.body || {};
-  if (!image) return res.status(400).json({ error: "ไม่มีภาพ" });
-
+// คืนผลเหมือนเดิม (narrative_th, memory_th, reading, visible, _ms) หรือ { error, badKey? }
+async function analyze({ image, recent = [], summary = "", mode = "first" }, key) {
   const prompt = SYSTEM_PROMPT + (MODE_PROMPT[mode] || "") + memo(recent, summary) +
     "\nAnalyze this image for a blind user. Return JSON only.";
 
@@ -90,31 +91,37 @@ export default async function handler(req, res) {
   const t0 = Date.now();
   try {
     const r = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${key}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
         signal: ctl.signal,
         body: JSON.stringify({
           contents: [{ role: "user", parts: [
             { inline_data: { mime_type: "image/jpeg", data: image } },
             { text: prompt },
           ] }],
-          generationConfig: { temperature: 0.4, maxOutputTokens: 512 },
+          generationConfig: { temperature: 0.1, maxOutputTokens: 512 },
         }),
       });
-    const j = await r.json();
-    if (!r.ok) return res.status(r.status).json({ error: j?.error?.message || "Gemini error" });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const e = j && j.error || {};
+      const badKey = r.status === 401 || r.status === 403 ||
+        (r.status === 400 && ((e.details || []).some(d => d.reason === "API_KEY_INVALID") || /api key/i.test(e.message || "")));
+      if (badKey) return { error: "API key ใช้ไม่ได้", badKey: true };
+      if (r.status === 429) return { error: "โควตา Gemini ของ key นี้เต็ม ลองใหม่ทีหลัง" };
+      return { error: `Gemini ผิดพลาด (${r.status})` };
+    }
 
     let text = (j.candidates?.[0]?.content?.parts?.[0]?.text || "").trim();
     text = text.replace(/^```(json)?/gm, "").replace(/```$/gm, "").trim();
     let out;
     try { out = JSON.parse(text); } catch { out = { narrative_th: text.slice(0, 500), _raw: text }; }
     out._ms = Date.now() - t0;
-    return res.status(200).json(out);
+    return out;
   } catch (e) {
-    const msg = e.name === "AbortError" ? `หมดเวลา ${TIMEOUT_MS / 1000}s` : String(e).slice(0, 160);
-    return res.status(504).json({ error: msg });
+    return { error: e.name === "AbortError" ? `หมดเวลา ${TIMEOUT_MS / 1000}s` : "ต่อเน็ตไม่ได้" };
   } finally {
     clearTimeout(timer);
   }
